@@ -29,7 +29,7 @@ var _ = Describe("fileSource scan hook", func() {
 			Dataset:       testServerDataset,
 		}
 		path := writeSyntheticDBNFor(GinkgoT(), filepath.Join(GinkgoT().TempDir(), "scan.trades.dbn"), &meta, tsRecvs, ids)
-		index, err := newFileIndex([]string{path})
+		index, err := newFileIndex([]string{path}, nil)
 		Expect(err).ToNot(HaveOccurred())
 
 		calls := new(int)

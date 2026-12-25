@@ -156,7 +156,7 @@ func NewServer(cfg ServerConfig) (*Server, error) {
 		return nil, fmt.Errorf("invalid API key: must be %d characters, got %d", dbn_live.API_KEY_LENGTH, len(cfg.ApiKey))
 	}
 
-	index, err := newFileIndex(cfg.Files)
+	index, err := newFileIndex(cfg.Files, cfg.Aliases)
 	if err != nil {
 		return nil, err
 	}

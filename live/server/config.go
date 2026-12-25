@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/NimbleMarkets/dbn-go"
 	"github.com/NimbleMarkets/dbn-go/internal/version"
 	"github.com/relvacode/iso8601"
 )
@@ -125,6 +126,13 @@ func ParseAtEnd(s string) (AtEnd, error) {
 	return 0, fmt.Errorf("invalid at-end %q (want \"hold\", \"loop\", or \"close\")", s)
 }
 
+// SymbolAlias maps a subscription symbol, such as NQ.c.0, to a raw symbol in the files.
+type SymbolAlias struct {
+	StypeIn   dbn.SType // stype of Symbol; not raw_symbol or instrument_id
+	Symbol    string
+	RawSymbol string
+}
+
 // DefaultSlowReaderLag is the default ServerConfig.SlowReaderLag.
 const DefaultSlowReaderLag = 5 * time.Second
 
@@ -134,6 +142,7 @@ const DefaultHandshakeTimeout = 30 * time.Second
 // ServerConfig configures a live replay server.
 type ServerConfig struct {
 	Files         []string         // DBN files to replay
+	Aliases       []SymbolAlias    // override the files' symbol mappings
 	ApiKey        string           // if empty, any well-formed CRAM reply is accepted
 	Rate          float64          // playback speed; 0 means as fast as possible (the CLI defaults this to 1)
 	Start         StartSpec        // where playback begins

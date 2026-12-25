@@ -184,6 +184,10 @@ func isData(rec streamRecord) bool {
 	return rec.rtype == dbn.RType_Mbp0 || rec.rtype == dbn.RType_Mbp1
 }
 
+func isEndOfReplay(rec streamRecord) bool {
+	return rec.rtype == dbn.RType_System && dbn.TrimNullBytes(systemMsgOf(rec).Message[:]) == "End of replay data"
+}
+
 func isSystemCode(code int) func(streamRecord) bool {
 	return func(rec streamRecord) bool {
 		return rec.rtype == dbn.RType_System && systemMsgOf(rec).Code == dbn.SystemCode(code)
@@ -344,9 +348,6 @@ var _ = Describe("Server pacing", func() {
 		Expect(recordTsRecv(first[len(first)-1].raw)).To(Equal(syntheticT0))
 		clock.Advance(2 * time.Second)
 		return scanner
-	}
-	isEndOfReplay := func(rec streamRecord) bool {
-		return rec.rtype == dbn.RType_System && dbn.TrimNullBytes(systemMsgOf(rec).Message[:]) == "End of replay data"
 	}
 
 	It("warns slow readers", func() {

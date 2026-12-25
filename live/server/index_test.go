@@ -19,7 +19,7 @@ var _ = Describe("fileIndex", func() {
 
 	BeforeEach(func() {
 		var err error
-		idx, err = newFileIndex([]string{"../../tests/data/test_data.mbp-1.v3.dbn.zst", "../../tests/data/test_data.trades.v3.*"})
+		idx, err = newFileIndex([]string{"../../tests/data/test_data.mbp-1.v3.dbn.zst", "../../tests/data/test_data.trades.v3.*"}, nil)
 		Expect(err).ToNot(HaveOccurred())
 	})
 
@@ -40,7 +40,7 @@ var _ = Describe("fileIndex", func() {
 	})
 
 	It("de-duplicates overlapping patterns", func() {
-		dup, err := newFileIndex([]string{mbp1, "../../tests/data/test_data.mbp-1.v3.*", mbp1})
+		dup, err := newFileIndex([]string{mbp1, "../../tests/data/test_data.mbp-1.v3.*", mbp1}, nil)
 		Expect(err).ToNot(HaveOccurred())
 		Expect(dup.files("GLBX.MDP3", dbn.Schema_Mbp1)).To(HaveLen(1))
 	})
@@ -93,26 +93,26 @@ var _ = Describe("fileIndex", func() {
 	})
 
 	It("errors on an empty glob and names unreadable files", func() {
-		_, err := newFileIndex([]string{"../../tests/data/does-not-exist-*.dbn"})
+		_, err := newFileIndex([]string{"../../tests/data/does-not-exist-*.dbn"}, nil)
 		Expect(err).To(HaveOccurred())
 		Expect(err.Error()).To(ContainSubstring("does-not-exist-*.dbn"))
 
 		bad := filepath.Join(GinkgoT().TempDir(), "garbage.dbn")
 		Expect(os.WriteFile(bad, []byte("this is not a dbn file"), 0o644)).To(Succeed())
-		_, err = newFileIndex([]string{mbp1, bad})
+		_, err = newFileIndex([]string{mbp1, bad}, nil)
 		Expect(err).To(HaveOccurred())
 		Expect(err.Error()).To(ContainSubstring(bad))
 	})
 
 	It("indexes v1 definition files and replays them as version 3", func() {
-		v1, err := newFileIndex([]string{"../../tests/data/test_data.definition.v1.dbn.zst"})
+		v1, err := newFileIndex([]string{"../../tests/data/test_data.definition.v1.dbn.zst"}, nil)
 		Expect(err).ToNot(HaveOccurred())
 		files := v1.files("XNAS.ITCH", dbn.Schema_Definition)
 		Expect(files).To(HaveLen(1))
 		Expect(files[0].Meta.VersionNum).To(Equal(uint8(dbn.HeaderVersion1)))
 
 		// The version 2 file holds the same two records, so it has the same timeline.
-		v2, err := newFileIndex([]string{"../../tests/data/test_data.definition.v2.dbn.zst"})
+		v2, err := newFileIndex([]string{"../../tests/data/test_data.definition.v2.dbn.zst"}, nil)
 		Expect(err).ToNot(HaveOccurred())
 		first1, last1 := v1.timeline("XNAS.ITCH")
 		first2, last2 := v2.timeline("XNAS.ITCH")
@@ -135,7 +135,7 @@ var _ = Describe("fileIndex", func() {
 	})
 
 	It("de-duplicates the same file spelled differently", func() {
-		dup, err := newFileIndex([]string{mbp1, "../../tests/../tests/data/test_data.mbp-1.v3.dbn.zst"})
+		dup, err := newFileIndex([]string{mbp1, "../../tests/../tests/data/test_data.mbp-1.v3.dbn.zst"}, nil)
 		Expect(err).ToNot(HaveOccurred())
 		files := dup.files("GLBX.MDP3", dbn.Schema_Mbp1)
 		Expect(files).To(HaveLen(1))
@@ -161,7 +161,7 @@ var _ = Describe("fileIndex", func() {
 			return writeSyntheticDBN(GinkgoT(), filepath.Join(dir, name), meta, tss)
 		}
 		timelineOf := func(paths ...string) (uint64, uint64) {
-			x, err := newFileIndex(paths)
+			x, err := newFileIndex(paths, nil)
 			Expect(err).ToNot(HaveOccurred())
 			return x.timeline(testServerDataset)
 		}
@@ -229,7 +229,7 @@ var _ = Describe("fileIndex", func() {
 				{RawSymbol: "5482", Intervals: []dbn.MappingInterval{{StartDate: 20210104, EndDate: 20210105, Symbol: "ESH1"}}},
 				{RawSymbol: "9999", Intervals: []dbn.MappingInterval{{StartDate: 20210104, EndDate: 20210105, Symbol: ""}}},
 			}
-			x, err := newFileIndex([]string{write("a.dbn", meta, t0+10)})
+			x, err := newFileIndex([]string{write("a.dbn", meta, t0+10)}, nil)
 			Expect(err).ToNot(HaveOccurred())
 
 			want := resolvedSymbol{Requested: "5482", RawSymbol: "ESH1", InstrumentID: 5482, StartDate: 20210104, EndDate: 20210105}

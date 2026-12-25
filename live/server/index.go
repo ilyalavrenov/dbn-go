@@ -45,6 +45,12 @@ type fileTimeline struct {
 type fileIndex struct {
 	byDataset map[string][]indexedFile // each slice is sorted by path
 	timelines map[string]fileTimeline  // keyed by path
+	aliases   map[aliasKey]string      // raw symbol by aliased symbol
+}
+
+type aliasKey struct {
+	stypeIn dbn.SType
+	symbol  string
 }
 
 // newFileIndex expands the glob patterns and indexes every matching file.
@@ -52,7 +58,8 @@ type fileIndex struct {
 // spelling seen) and sorted so the index is deterministic.
 // It is an error for a pattern to match nothing, or for a file to be
 // unreadable; such errors wrap the offending pattern or path.
-func newFileIndex(patterns []string) (*fileIndex, error) {
+// It is also an error for an alias to be invalid or to name an unmapped raw symbol.
+func newFileIndex(patterns []string, aliases []SymbolAlias) (*fileIndex, error) {
 	seen := map[string]struct{}{}
 	var paths []string
 	for _, pattern := range patterns {
@@ -79,6 +86,7 @@ func newFileIndex(patterns []string) (*fileIndex, error) {
 	idx := &fileIndex{
 		byDataset: map[string][]indexedFile{},
 		timelines: map[string]fileTimeline{},
+		aliases:   map[aliasKey]string{},
 	}
 	for _, path := range paths {
 		meta, tl, err := indexFile(path)
@@ -88,7 +96,46 @@ func newFileIndex(patterns []string) (*fileIndex, error) {
 		idx.byDataset[meta.Dataset] = append(idx.byDataset[meta.Dataset], indexedFile{Path: path, Meta: meta})
 		idx.timelines[path] = tl
 	}
+	for _, a := range aliases {
+		if err := idx.addAlias(a); err != nil {
+			return nil, fmt.Errorf("invalid alias %q for %q: %w", a.Symbol, a.RawSymbol, err)
+		}
+	}
 	return idx, nil
+}
+
+func (x *fileIndex) addAlias(a SymbolAlias) error {
+	if a.Symbol == "" || a.RawSymbol == "" {
+		return errors.New("both symbols are required")
+	}
+	if a.Symbol == allSymbols || a.RawSymbol == allSymbols {
+		return fmt.Errorf("%s cannot be aliased", allSymbols)
+	}
+	// resolve looks up the raw symbol of an alias, so aliasing one could recurse forever.
+	if a.StypeIn == dbn.SType_RawSymbol || a.StypeIn == dbn.SType_InstrumentId {
+		return fmt.Errorf("stype_in must not be %s", a.StypeIn)
+	}
+	key := aliasKey{stypeIn: a.StypeIn, symbol: a.Symbol}
+	if _, dup := x.aliases[key]; dup {
+		return errors.New("symbol is already aliased")
+	}
+	if !x.hasRawSymbol(a.RawSymbol) {
+		return errors.New("no file maps the raw symbol")
+	}
+	x.aliases[key] = a.RawSymbol
+	return nil
+}
+
+// hasRawSymbol returns whether any file maps the raw symbol.
+func (x *fileIndex) hasRawSymbol(rawSymbol string) bool {
+	for dataset, files := range x.byDataset {
+		for _, f := range files {
+			if resolved, _ := x.resolve(dataset, f.Meta.Schema, dbn.SType_RawSymbol, []string{rawSymbol}); len(resolved) > 0 {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 // indexFile reads a file's metadata and determines its timeline.
@@ -218,6 +265,7 @@ func (x *fileIndex) files(dataset string, schema dbn.Schema) []indexedFile {
 //
 //   - "ALL_SYMBOLS" selects every mapping.
 //   - With stypeIn == SType_InstrumentId the symbols are numeric IDs.
+//   - An aliased symbol resolves only to its raw symbol.
 //   - Otherwise stypeIn must be the file's own StypeIn (or, for an inverse
 //     file, its StypeOut), else the file cannot resolve the symbol.
 func (x *fileIndex) resolve(dataset string, schema dbn.Schema, stypeIn dbn.SType, symbols []string) (resolved []resolvedSymbol, notFound []string) {
@@ -233,6 +281,17 @@ func (x *fileIndex) resolve(dataset string, schema dbn.Schema, stypeIn dbn.SType
 	}
 
 	for _, symbol := range symbols {
+		if rawSymbol, ok := x.aliases[aliasKey{stypeIn: stypeIn, symbol: symbol}]; ok {
+			aliased, _ := x.resolve(dataset, schema, dbn.SType_RawSymbol, []string{rawSymbol})
+			for _, r := range aliased {
+				r.Requested = symbol
+				add(r)
+			}
+			if len(aliased) == 0 {
+				notFound = append(notFound, symbol)
+			}
+			continue
+		}
 		found := false
 		for _, f := range files {
 			inverse, err := f.Meta.IsInverseMapping()
